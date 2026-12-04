@@ -48,17 +48,18 @@ class PruebasInterfaz(unittest.TestCase):
         boton.on_click(SimpleNamespace(control=boton))
 
     def datos_base(self):
-        self.registrar(self.app.libros, ("Rayuela", "Julio Cortázar", "111"))
+        self.registrar(self.app.libros, ("Rayuela", "Julio Cortázar", "1234567890"))
         self.registrar(self.app.clientes, ("Ana", "Pérez", "8-123-456"))
 
     def seleccionar_prestamo(self):
         vista = self.app.prestamos
-        vista.libro.value = "111"
+        vista.libro.value = "1234567890"
         vista.cliente.value = "8-123-456"
         vista.cliente.on_select(None)
 
     def test_inicio_vacio_muestra_listas_y_no_permite_prestar(self):
-        self.assertIs(self.app.contenido.content, self.app.libros)
+        self.assertIs(self.app.contenido.content, self.app.inicio)
+        self.navegar("Libros")
         self.assertIn("Todavía no hay libros. Registra el primero usando el formulario.", textos(self.app.libros))
         self.navegar("Clientes")
         self.assertIn("Todavía no hay clientes. Registra el primero usando el formulario.", textos(self.app.clientes))
@@ -69,7 +70,7 @@ class PruebasInterfaz(unittest.TestCase):
 
     def test_listas_iniciales_muestran_registros_sin_nuevas_altas(self):
         biblioteca = Biblioteca()
-        biblioteca.registrar_libro("Rayuela", "Julio Cortázar", "111")
+        biblioteca.registrar_libro("Rayuela", "Julio Cortázar", "1234567890")
         biblioteca.registrar_cliente("Ana", "Pérez", "8-123-456")
         app = AplicacionBiblioteca(PaginaPrueba(), biblioteca)
         self.assertIn("Rayuela", textos(app.libros))
@@ -78,12 +79,12 @@ class PruebasInterfaz(unittest.TestCase):
         self.assertEqual(len(biblioteca.clientes), 1)
 
     def test_registro_actualiza_lista_selector_y_limpia_formulario(self):
-        self.registrar(self.app.libros, (" Rayuela ", " Julio Cortázar ", " 111 "))
+        self.registrar(self.app.libros, (" Rayuela ", " Julio Cortázar ", " 1234567890 "))
         self.assertEqual(self.app.biblioteca.libros[0].estado, DISPONIBLE)
         self.assertIn("Rayuela", textos(self.app.libros))
         self.assertIn("Autor: Julio Cortázar", textos(self.app.libros))
         self.assertIn(DISPONIBLE, textos(self.app.libros))
-        self.assertEqual(self.app.prestamos.libro.options[0].key, "111")
+        self.assertEqual(self.app.prestamos.libro.options[0].key, "1234567890")
         self.assertTrue(all(c.value == "" for c in self.app.libros.campos))
         self.assertTrue(self.app.aviso.visible)
         self.assertGreater(self.page.actualizaciones, 0)
@@ -91,7 +92,7 @@ class PruebasInterfaz(unittest.TestCase):
     def test_campos_obligatorios_muestran_error_y_conservan_formulario(self):
         for vista in (self.app.libros, self.app.clientes):
             with self.subTest(vista=vista):
-                self.registrar(vista, ("Ana", " ", "111"))
+                self.registrar(vista, ("Ana", " ", "1234567890"))
                 self.assertIn("Campos obligatorios faltantes", self.app.mensaje.value)
                 self.assertEqual(vista.campos[0].value, "Ana")
         self.assertEqual(self.app.biblioteca.libros, [])
@@ -100,7 +101,7 @@ class PruebasInterfaz(unittest.TestCase):
     def test_duplicados_no_agregan_registros_y_muestran_error(self):
         self.datos_base()
         for vista, valores in (
-            (self.app.libros, ("Otro libro", "Otro autor", " 111 ")),
+            (self.app.libros, ("Otro libro", "Otro autor", " 1234567890 ")),
             (self.app.clientes, ("Luis", "Gómez", " 8-123-456 ")),
         ):
             self.registrar(vista, valores)
@@ -123,7 +124,7 @@ class PruebasInterfaz(unittest.TestCase):
         self.seleccionar_prestamo()
         self.assertFalse(self.app.prestamos.boton.disabled)
         self.app.prestamos.boton.on_click(None)
-        prestamo = self.app.biblioteca.prestamo_de("111")
+        prestamo = self.app.biblioteca.prestamo_de("1234567890")
         self.assertEqual(prestamo.cliente.cedula, "8-123-456")
         self.assertEqual(prestamo.libro.estado, PRESTADO)
         self.assertIn("Cliente: Ana Pérez", textos(self.app.prestamos))
@@ -137,7 +138,7 @@ class PruebasInterfaz(unittest.TestCase):
 
     def test_seleccion_incompleta_no_modifica_el_modelo(self):
         self.datos_base()
-        self.app.prestamos.libro.value = "111"
+        self.app.prestamos.libro.value = "1234567890"
         self.app.prestamos.libro.on_select(None)
         self.assertTrue(self.app.prestamos.boton.disabled)
         self.app.prestamos.prestar(None)
@@ -147,14 +148,14 @@ class PruebasInterfaz(unittest.TestCase):
 
     def test_seleccion_obsoleta_no_permite_segundo_prestamo(self):
         self.datos_base()
-        self.registrar(self.app.libros, ("Ficciones", "Borges", "222"))
+        self.registrar(self.app.libros, ("Ficciones", "Borges", "1234567890123"))
         self.seleccionar_prestamo()
-        self.app.biblioteca.prestar("111", "8-123-456")
+        self.app.biblioteca.prestar("1234567890", "8-123-456")
         self.app.prestamos.prestar(None)
         self.assertIn("no está disponible", self.app.mensaje.value)
         self.assertEqual(len(self.app.biblioteca.prestamos), 1)
         self.assertIsNone(self.app.prestamos.libro.value)
-        self.assertEqual([o.key for o in self.app.prestamos.libro.options], ["222"])
+        self.assertEqual([o.key for o in self.app.prestamos.libro.options], ["1234567890123"])
 
     def test_navegacion_conserva_datos_y_oculta_mensajes_anteriores(self):
         self.datos_base()

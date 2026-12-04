@@ -37,12 +37,14 @@ class VistaRegistro(ft.Column):
         ejecutar: Callable,
         mensaje_exito: str,
         texto_vacio: str,
+        cancelar: Callable,
     ):
         super().__init__(spacing=20)
         self.accion = accion
         self.ejecutar = ejecutar
         self.mensaje_exito = mensaje_exito
         self.texto_vacio = texto_vacio
+        self.volver_menu = cancelar
         self.campos = [ft.TextField(label=etiqueta) for etiqueta in etiquetas]
         self.campos[-1].on_submit = self.registrar
         self.boton = ft.Button(
@@ -51,6 +53,7 @@ class VistaRegistro(ft.Column):
             on_click=self.registrar,
         )
         self.total = ft.Text(color=GRIS)
+        self.boton_cancelar = ft.TextButton(content="Cancelar", on_click=self.cancelar)
         self.lista = ft.Column(spacing=12)
         self.controls = [
             ft.ResponsiveRow(
@@ -59,6 +62,7 @@ class VistaRegistro(ft.Column):
                         ft.Text("Todos los campos son obligatorios.", color=GRIS),
                         *self.campos,
                         self.boton,
+                        self.boton_cancelar,
                     ], 4),
                     panel("Inventario" if titulo == "Libro" else "Clientes registrados", [
                         self.total, self.lista,
@@ -81,6 +85,10 @@ class VistaRegistro(ft.Column):
         for campo in self.campos:
             campo.value = ""
 
+    def cancelar(self, _evento):
+        self.limpiar()
+        self.volver_menu()
+
     def mostrar(self, filas: list[ft.Control]):
         self.total.value = f"Registros: {len(filas)}"
         self.lista.controls = filas or [ft.Text(self.texto_vacio, color=GRIS)]
@@ -89,11 +97,12 @@ class VistaRegistro(ft.Column):
 class VistaPrestamos(ft.Column):
     """Selección de registros existentes y confirmación de un préstamo."""
 
-    def __init__(self, biblioteca: Biblioteca, ejecutar: Callable, actualizar: Callable):
+    def __init__(self, biblioteca: Biblioteca, ejecutar: Callable, actualizar: Callable, cancelar: Callable):
         super().__init__(spacing=20)
         self.biblioteca = biblioteca
         self.ejecutar = ejecutar
         self.actualizar = actualizar
+        self.volver_menu = cancelar
         self.libro = ft.Dropdown(label="Libro disponible", on_select=self.seleccionar)
         self.cliente = ft.Dropdown(label="Cliente registrado", on_select=self.seleccionar)
         self.ayuda = ft.Text(color=GRIS)
@@ -104,13 +113,24 @@ class VistaPrestamos(ft.Column):
             disabled=True,
         )
         self.lista = ft.Column(spacing=12)
+        self.libro_devolver = ft.Dropdown(label="Libro prestado", on_select=self.seleccionar)
+        self.boton_devolver = ft.Button(
+            content="Confirmar devolución", on_click=self.devolver, disabled=True,
+        )
+        self.boton_cancelar = ft.TextButton(content="Cancelar", on_click=self.cancelar)
+        self.cancelar_devolucion = ft.TextButton(content="Cancelar", on_click=self.cancelar)
         self.controls = [
             ft.ResponsiveRow(
                 [
                     panel("Realizar préstamo", [
-                        self.ayuda, self.libro, self.cliente, self.boton,
+                        self.ayuda, self.libro, self.cliente, self.boton, self.boton_cancelar,
                     ], 5),
                     panel("Préstamos activos", [self.lista], 7),
+                    panel("Devolver libro", [
+                        ft.Text("Selecciona un préstamo activo para devolver el libro a Disponible.", color=GRIS),
+                        self.libro_devolver,
+                        ft.Row([self.boton_devolver, self.cancelar_devolucion], wrap=True),
+                    ], 12),
                 ],
                 spacing=20,
                 run_spacing=20,
@@ -120,22 +140,36 @@ class VistaPrestamos(ft.Column):
 
     def seleccionar(self, _evento):
         self.boton.disabled = not (self.libro.value and self.cliente.value)
+        self.boton_devolver.disabled = not self.libro_devolver.value
         self.actualizar()
 
     def prestar(self, _evento):
         self.ejecutar(
             lambda: self.biblioteca.prestar(self.libro.value, self.cliente.value),
             self.limpiar,
-            "Préstamo registrado. El libro ahora está Prestado.",
+            lambda prestamo: f"Préstamo realizado: {prestamo.libro.titulo} → {prestamo.cliente.nombre_completo}.",
         )
+
+    def devolver(self, _evento):
+        self.ejecutar(
+            lambda: self.biblioteca.devolver(self.libro_devolver.value),
+            self.limpiar,
+            lambda libro: f"Devolución realizada: {libro.titulo}. El libro está Disponible.",
+        )
+
+    def cancelar(self, _evento):
+        self.limpiar()
+        self.volver_menu()
 
     def limpiar(self):
         self.libro.value = None
         self.cliente.value = None
+        self.libro_devolver.value = None
 
     def refrescar(self):
         disponibles = self.biblioteca.libros_disponibles()
         clientes = self.biblioteca.clientes
+        prestamos = self.biblioteca.prestamos
         self.libro.options = [
             ft.DropdownOption(key=libro.isbn, text=f"{libro.titulo} · ISBN {libro.isbn}")
             for libro in disponibles
@@ -144,13 +178,23 @@ class VistaPrestamos(ft.Column):
             ft.DropdownOption(key=cliente.cedula, text=f"{cliente.nombre_completo} · {cliente.cedula}")
             for cliente in clientes
         ]
+        self.libro_devolver.options = [
+            ft.DropdownOption(
+                key=prestamo.libro.isbn,
+                text=f"{prestamo.libro.titulo} · {prestamo.cliente.nombre_completo}",
+            ) for prestamo in prestamos
+        ]
         if self.libro.value not in {libro.isbn for libro in disponibles}:
             self.libro.value = None
         if self.cliente.value not in {cliente.cedula for cliente in clientes}:
             self.cliente.value = None
+        if self.libro_devolver.value not in {prestamo.libro.isbn for prestamo in prestamos}:
+            self.libro_devolver.value = None
         self.libro.disabled = not disponibles
         self.cliente.disabled = not clientes
         self.boton.disabled = not (self.libro.value and self.cliente.value)
+        self.libro_devolver.disabled = not prestamos
+        self.boton_devolver.disabled = not self.libro_devolver.value
         if not disponibles and not clientes:
             self.ayuda.value = "Registra un libro y un cliente en sus secciones para comenzar."
         elif not disponibles:
@@ -186,26 +230,31 @@ class AplicacionBiblioteca:
         self.libros = VistaRegistro(
             "Libro", ("Título", "Autor", "ISBN"),
             self.biblioteca.registrar_libro, self.ejecutar,
-            "Libro registrado. Su estado inicial es Disponible.",
+            "Libro registrado correctamente. Su estado inicial es Disponible.",
             "Todavía no hay libros. Registra el primero usando el formulario.",
+            self.volver_menu,
         )
         self.clientes = VistaRegistro(
             "Cliente", ("Nombre", "Apellido", "Cédula/ID"),
             self.biblioteca.registrar_cliente, self.ejecutar,
-            "Cliente registrado.",
+            "Cliente registrado correctamente.",
             "Todavía no hay clientes. Registra el primero usando el formulario.",
+            self.volver_menu,
         )
-        self.prestamos = VistaPrestamos(self.biblioteca, self.ejecutar, page.update)
+        self.libros.campos[-1].helper_text = "10 o 13 dígitos, sin guiones ni espacios internos."
+        self.clientes.campos[-1].helper_text = "Letras, números y guiones; sin espacios internos."
+        self.prestamos = VistaPrestamos(self.biblioteca, self.ejecutar, page.update, self.volver_menu)
         self.vistas = {"Libros": self.libros, "Clientes": self.clientes, "Préstamos": self.prestamos}
-        self.titulo = ft.Text("Libros", size=28, weight=ft.FontWeight.W_600, color=TINTA)
-        self.contenido = ft.Container(content=self.libros)
+        self.titulo = ft.Text("Menú principal", size=28, weight=ft.FontWeight.W_600, color=TINTA)
+        self.inicio = ft.Text("Selecciona Libros, Clientes o Préstamos para continuar.", color=GRIS)
+        self.contenido = ft.Container(content=self.inicio)
         self.navegacion = [
             ft.OutlinedButton(content=nombre, on_click=self.navegar, data=nombre)
             for nombre in self.vistas
         ]
         self.salida = ft.TextButton(content="Salir", icon=ft.Icons.LOGOUT, on_click=self.salir)
         self.refrescar()
-        self.marcar_seccion("Libros")
+        self.marcar_seccion(None)
         page.add(ft.Column([
             ft.Row([
                 ft.Icon(ft.Icons.LOCAL_LIBRARY_OUTLINED, size=34, color=TINTA),
@@ -220,7 +269,7 @@ class AplicacionBiblioteca:
             ft.Text("Estudiantes: Marta Lorenzo y Walter Nuñez", size=12, color=GRIS),
         ], spacing=18, scroll=ft.ScrollMode.AUTO, expand=True))
 
-    def marcar_seccion(self, nombre: str):
+    def marcar_seccion(self, nombre: str | None):
         for boton in self.navegacion:
             boton.style = ft.ButtonStyle(
                 bgcolor=TINTA if boton.data == nombre else "#FFFFFF",
@@ -236,16 +285,27 @@ class AplicacionBiblioteca:
         self.refrescar()
         self.page.update()
 
-    def ejecutar(self, accion: Callable, al_exito: Callable, mensaje: str):
+    def volver_menu(self):
+        self.titulo.value = "Menú principal"
+        self.contenido.content = self.inicio
+        self.marcar_seccion(None)
+        self.mensaje.value = "Operación cancelada. Los registros existentes se conservan."
+        self.mensaje.color = TINTA
+        self.aviso.bgcolor = "#EAF1FA"
+        self.aviso.visible = True
+        self.refrescar()
+        self.page.update()
+
+    def ejecutar(self, accion: Callable, al_exito: Callable, mensaje: str | Callable):
         try:
-            accion()
+            resultado = accion()
         except ErrorBiblioteca as error:
             self.mensaje.value = str(error)
             self.mensaje.color = "#8B2531"
             self.aviso.bgcolor = "#FCEBEC"
         else:
             al_exito()
-            self.mensaje.value = mensaje
+            self.mensaje.value = mensaje(resultado) if callable(mensaje) else mensaje
             self.mensaje.color = VERDE
             self.aviso.bgcolor = "#E7F3ED"
         self.refrescar()

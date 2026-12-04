@@ -12,6 +12,7 @@ y la interfaz (main.py) solo se encarga de mostrar los datos y los mensajes.
 
 from dataclasses import dataclass
 from datetime import datetime
+import re
 
 DISPONIBLE = "Disponible"
 PRESTADO = "Prestado"
@@ -81,6 +82,9 @@ class Biblioteca:
         if faltantes:
             raise ErrorBiblioteca("Campos obligatorios faltantes: " + ", ".join(faltantes))
 
+        if not re.fullmatch(r"(?:[0-9]{10}|[0-9]{13})", isbn):
+            raise ErrorBiblioteca("El ISBN debe contener exactamente 10 o 13 dígitos, sin guiones ni espacios internos.")
+
         # ¿El ISBN ya existe en la lista de libros?
         if self.buscar_libro(isbn):
             raise ErrorBiblioteca(f"El ISBN {isbn} ya está registrado.")
@@ -107,6 +111,9 @@ class Biblioteca:
                      (("Nombre", nombre), ("Apellido", apellido), ("Cédula/ID", cedula)) if not v]
         if faltantes:
             raise ErrorBiblioteca("Campos obligatorios faltantes: " + ", ".join(faltantes))
+
+        if not all(caracter.isalnum() or caracter == "-" for caracter in cedula):
+            raise ErrorBiblioteca("La Cédula/ID solo admite letras, números y guiones, sin espacios internos.")
 
         if self.buscar_cliente(cedula):
             raise ErrorBiblioteca(f"La Cédula/ID {cedula} ya está registrada.")
